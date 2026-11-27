@@ -12,12 +12,13 @@ export class GameFlow {
             let currDy = initialDy;
             
             let path = [];
-            
-            for (let i = 0; i < N; i++) {
+            let i=-1;
+            while (i < N-1) {
                 if (grid[currRow][currCol] !== player) return null;
                 
-                path.push({ col: currCol, row: currRow, dx: currDx, dy: currDy });
-                
+                const jaExiste = path.some(item => item.col === currCol && item.row === currRow)
+                if(!jaExiste) {path.push({ col: currCol, row: currRow, dx: currDx, dy: currDy });i++;}
+
                 if (i < N - 1) {
                     const next = TopologyRules.takeStep(currCol, currRow, currDx, currDy, N, topology);
                     if (!next) return null;
@@ -29,9 +30,9 @@ export class GameFlow {
             }
             
             // Verifica se a linha formou um Loop Fechado (cruza a borda e volta perfeitamente pro início)
-            const lastStep = path[N - 1];
-            const wrapsToFirst = TopologyRules.takeStep(lastStep.col, lastStep.row, lastStep.dx, lastStep.dy, N, topology);
-            const formsLoop = (wrapsToFirst && wrapsToFirst.col === path[0].col && wrapsToFirst.row === path[0].row);
+            //const lastStep = path[N - 1];
+            //const wrapsToFirst = TopologyRules.takeStep(lastStep.col, lastStep.row, lastStep.dx, lastStep.dy, N, topology);
+            //const formsLoop = (wrapsToFirst && wrapsToFirst.col === path[0].col && wrapsToFirst.row === path[0].row);
 
             // Adiciona os vetores de entrada (in) e saída (out) para cada célula desenhar seu próprio pedaço de linha
             path.forEach((step, index) => {
@@ -70,6 +71,8 @@ export class GameFlow {
                 win = checkLine(c, r, 0, 1);  if (win) return win;
                 win = checkLine(c, r, 1, 1);  if (win) return win;
                 win = checkLine(c, r, 1, -1); if (win) return win;
+                win = checkLine(c, r, -1, -1); if (win) return win;
+                win = checkLine(c, r, -1, 1); if (win) return win;
             }
         }
         return null;

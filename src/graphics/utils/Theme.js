@@ -13,10 +13,10 @@ export const THEMES = {
         ghostBorderColor: '#888888',
         ghostOpacity: 0.25,
 
-        player1: { symbol: 'X', color: '#ff5555' },
-        player2: { symbol: 'O', color: '#5555ff' },
+        player1: { symbol: 'X', color: '#ff5555', name:"Vermelho" },
+        player2: { symbol: 'O', color: '#5555ff', name:"Azul"  },
 
-        winLineColor: '#3d052c',
+        winLineColor: '#179e52',
         winLineWidth2D: 6,
         winLineWidth3D: 15,
 
@@ -44,8 +44,8 @@ export const THEMES = {
         ghostBorderColor: '#b2bec3',
         ghostOpacity: 0.35,
 
-        player1: { symbol: 'X', color: '#d63031' },
-        player2: { symbol: 'O', color: '#0984e3' },
+        player1: { symbol: 'X', color: '#d63031', name:"Vermelho" },
+        player2: { symbol: 'O', color: '#0984e3', name:"Azul" },
 
         winLineColor: '#10ac84',
         winLineWidth2D: 6,
@@ -75,8 +75,8 @@ export const THEMES = {
         ghostBorderColor: '#3b4266',
         ghostOpacity: 0.3,
 
-        player1: { symbol: 'X', color: '#ff2a85' },
-        player2: { symbol: 'O', color: '#ffe600' },
+        player1: { symbol: 'X', color: '#ff2a85', name:"Rosa" },
+        player2: { symbol: 'O', color: '#ffe600', name:"Amarelo" },
 
         winLineColor: '#5b1145',
         winLineWidth2D: 6,
