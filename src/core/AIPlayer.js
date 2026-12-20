@@ -3,6 +3,8 @@
  * Suporta 6 superfícies: 'plane', 'cylinder', 'mobius', 'torus', 'klein', 'rp2'.
  */
 
+import { TopologyRules } from './TopologyRules.js';
+
 const WIN_SCORE = 1_000_000;
 
 const TT_EXACT = 0;
@@ -68,105 +70,13 @@ export class AIPlayer {
   }
 
   /**
-   * Constrói a família de hiperarestas E_S traçando geodésicas discretas de
-   * comprimento N no espaço quociente correspondente.
+   * Reaproveita as geodésicas de `TopologyRules` e converte cada `cellSet`
+   * em um array ordenado de índices 1D (`row * size + col`).
    */
   static buildHyperedges(size, topology) {
-    const directions = [
-      [1, 0],   // Direita
-      [-1, 0],  // Esquerda
-      [0, 1],   // Baixo
-      [0, -1],  // Cima
-      [1, 1],   // Diagonal (+1, +1)
-      [-1, -1], // Diagonal (-1, -1)
-      [1, -1],  // Diagonal (+1, -1)
-      [-1, 1],  // Diagonal (-1, +1)
-    ];
-
-    const edgeMap = new Map();
-
-    for (let y0 = 0; y0 < size; y0++) {
-      for (let x0 = 0; x0 < size; x0++) {
-        for (const [dx0, dy0] of directions) {
-          let x = x0;
-          let y = y0;
-          let dx = dx0;
-          let dy = dy0;
-
-          const cells = new Set([y * size + x]);
-          let valid = true;
-
-          for (let step = 1; step < size; step++) {
-            let nx = x + dx;
-            let ny = y + dy;
-
-            if (topology === 'plane') {
-              if (nx < 0 || nx >= size || ny < 0 || ny >= size) {
-                valid = false;
-                break;
-              }
-            } else if (topology === 'cylinder') {
-              if (ny < 0 || ny >= size) {
-                valid = false;
-                break;
-              }
-              nx = ((nx % size) + size) % size;
-            } else if (topology === 'mobius') {
-              // Bordas verticais (x) são abertas; horizontais (y) colam com torção
-              if (nx < 0 || nx >= size) {
-                valid = false;
-                break;
-              }
-              if (ny < 0 || ny >= size) {
-                ny = ((ny % size) + size) % size;
-                nx = (size - 1) - nx;
-                dx = -dx;
-              }
-            } else if (topology === 'torus') {
-              nx = ((nx % size) + size) % size;
-              ny = ((ny % size) + size) % size;
-            } else if (topology === 'klein') {
-              if (ny < 0 || ny >= size) {
-                ny = ((ny % size) + size) % size;
-                nx = (size - 1) - (((nx % size) + size) % size);
-                dx = -dx;
-              } else {
-                nx = ((nx % size) + size) % size;
-              }
-            } else if (topology === 'rp2') {
-              // Identificação antipodal em ambas as fronteiras
-              const wrapX = nx < 0 || nx >= size;
-              const wrapY = ny < 0 || ny >= size;
-              nx = ((nx % size) + size) % size;
-              ny = ((ny % size) + size) % size;
-
-              if (wrapX) {
-                ny = (size - 1) - ny;
-                dy = -dy;
-              }
-              if (wrapY) {
-                nx = (size - 1) - nx;
-                dx = -dx;
-              }
-            }
-
-            x = nx;
-            y = ny;
-            cells.add(y * size + x);
-          }
-
-          if (valid && cells.size === size) {
-            const sorted = Array.from(cells).sort((a, b) => a - b);
-            const key = sorted.join(',');
-            if (!edgeMap.has(key)) {
-              edgeMap.set(key, sorted);
-            }
-          }
-        }
-      }
-    }
-
-    return Array.from(edgeMap.values());
+    return TopologyRules.getGeodesicPaths(size, topology).map((edge) =>
+      Array.from(edge.cellSet).sort((a, b) => a - b)
+    );
   }
 
   _computeCellDegrees() {
@@ -179,6 +89,7 @@ export class AIPlayer {
     return degrees;
   }
 
+  // Gera chaves Zobrist determinísticas de 64 bits (IA e humano) via PRNG xorshift64*
   _initZobristTable() {
     const totalCells = this.size * this.size;
     const table = Array.from({ length: totalCells }, () => [0n, 0n]);
@@ -247,6 +158,7 @@ export class AIPlayer {
     return 0;
   }
 
+  // Na abertura do modo difícil, reduz o primeiro lance às órbitas de simetria da superfície
   _getRootCandidates(board, emptyIndices) {
     const n = this.size;
     const isEmpty = emptyIndices.length === n * n;
@@ -289,6 +201,7 @@ export class AIPlayer {
     return this._orderMoves(board, emptyIndices, true);
   }
 
+  // Ordena jogadas priorizando vitórias imediatas, bloqueios e grau da célula (melhora podas α-β)
   _orderMoves(board, candidates, isMaximizing) {
     const activeId = isMaximizing ? this.aiPlayerId : this.humanPlayerId;
     const opponentId = isMaximizing ? this.humanPlayerId : this.aiPlayerId;
@@ -313,6 +226,7 @@ export class AIPlayer {
       .map((item) => item.idx);
   }
 
+  // Pontua linhas abertas com peso exponencial (viés defensivo 1.2) + bônus pelo grau das células
   evaluateHeuristic(board) {
     const n = this.size;
     const ai = this.aiPlayerId;
@@ -364,6 +278,7 @@ export class AIPlayer {
     return 4;
   }
 
+  // Busca Minimax com poda α-β e cache em tabela de transposição indexada por hash Zobrist
   _minimax(board, depth, maxDepth, alpha, beta, isMaximizing, emptyCount, hash) {
     this.lastSearchStats.nodesVisited++;
     if (depth > this.lastSearchStats.depthReached) {
@@ -474,6 +389,7 @@ export class AIPlayer {
     return bestValue;
   }
 
+  // Escolhe a melhor jogada conforme a dificuldade (aleatoriedade controlada em fácil/médio) e coleta métricas
   getBestMove(boardInput) {
     const startTime = performance.now();
     const board = this._normalizeBoard(boardInput);

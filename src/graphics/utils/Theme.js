@@ -24,10 +24,7 @@ export const THEMES = {
         materialRoughness: 0.45,
         materialMetalness: 0.05,
 
-        hoverColor: 'rgba(255, 255, 255, 0.14)',
-        textureSize: 512,
-        materialRoughness: 0.45,
-        materialMetalness: 0.05
+        hoverColor: 'rgba(255, 255, 255, 0.14)'
     },
 
     light: {
@@ -55,10 +52,7 @@ export const THEMES = {
         materialRoughness: 0.65,
         materialMetalness: 0.0,
 
-        hoverColor: 'rgba(9, 132, 227, 0.16)',
-        textureSize: 512,
-        materialRoughness: 0.65,
-        materialMetalness: 0.0
+        hoverColor: 'rgba(9, 132, 227, 0.16)'
     },
 
     neon: {
@@ -86,16 +80,14 @@ export const THEMES = {
         materialRoughness: 0.2,
         materialMetalness: 0.25,
 
-        hoverColor: 'rgba(0, 243, 255, 0.20)',
-        textureSize: 512,
-        materialRoughness: 0.2,
-        materialMetalness: 0.25
+        hoverColor: 'rgba(0, 243, 255, 0.20)'
     }
 };
 
 // Objeto ativo compartilhado por todos os renderizadores
 export const THEME = { ...THEMES.dark };
 
+// Atualiza o objeto THEME ativo preservando a referência compartilhada entre renderizadores
 export function setTheme(themeKey) {
     if (THEMES[themeKey]) {
         Object.assign(THEME, THEMES[themeKey]);

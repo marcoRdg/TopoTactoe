@@ -1,7 +1,7 @@
 /**
  * @fileoverview Gerenciador de modos de partida (PvP vs PvE) para o TopoTacToe.
- * Controla o turno da IA, bloqueia cliques do usuário enquanto a IA calcula,
- * cancela timers pendentes em caso de reset e conecta os controles da UI.
+ * Controla o turno da IA, bloqueia cliques do usuário enquanto a IA calcula
+ * e cancela timers pendentes em caso de reset.
  */
 
 import { AIPlayer } from './AIPlayer.js';
@@ -59,62 +59,6 @@ export class MatchController {
   }
 
   /**
-   * Conecta os seletores HTML da barra de controles (se presentes no DOM).
-   */
-  bindUIControls({
-    opponentSelectId = 'opponent-select',
-    difficultyGroupId = 'ai-difficulty-group',
-    difficultySelectId = 'difficulty-select',
-    aiSideGroupId = 'ai-side-group',
-    aiSideSelectId = 'ai-side-select',
-  } = {}) {
-    const opponentEl = document.getElementById(opponentSelectId);
-    const difficultyGroupEl = document.getElementById(difficultyGroupId);
-    const difficultyEl = document.getElementById(difficultySelectId);
-    const aiSideGroupEl = document.getElementById(aiSideGroupId);
-    const aiSideEl = document.getElementById(aiSideSelectId);
-
-    const syncVisibility = () => {
-      const displayValue = this.gameMode === 'pve' ? 'inline-flex' : 'none';
-      if (difficultyGroupEl) difficultyGroupEl.style.display = displayValue;
-      if (aiSideGroupEl) aiSideGroupEl.style.display = displayValue;
-    };
-
-    if (opponentEl) {
-      opponentEl.value = this.gameMode;
-      opponentEl.addEventListener('change', (e) => {
-        this.gameMode = e.target.value;
-        syncVisibility();
-        this.onRestartRequested();
-      });
-    }
-
-    if (difficultyEl) {
-      difficultyEl.value = this.difficulty;
-      difficultyEl.addEventListener('change', (e) => {
-        this.difficulty = e.target.value;
-        this.aiPlayer.configure({ difficulty: this.difficulty });
-        this.onRestartRequested();
-      });
-    }
-
-    if (aiSideEl) {
-      aiSideEl.value = String(this.aiPlayerId);
-      aiSideEl.addEventListener('change', (e) => {
-        this.aiPlayerId = parseInt(e.target.value, 10);
-        this.humanPlayerId = this.aiPlayerId === 2 ? 1 : 2;
-        this.aiPlayer.configure({
-          aiPlayerId: this.aiPlayerId,
-          humanPlayerId: this.humanPlayerId,
-        });
-        this.onRestartRequested();
-      });
-    }
-
-    syncVisibility();
-  }
-
-  /**
    * Sincroniza tamanho N e topologia quando o usuário altera o tabuleiro.
    */
   syncBoardConfig(size, topology) {
@@ -158,6 +102,10 @@ export class MatchController {
     }
   }
 
+  /**
+   * Agenda a jogada da IA após `aiDelayMs` usando `turnToken` para descartar
+   * callbacks antigos caso o jogo seja reiniciado antes do término do timer.
+   */
   _scheduleAiTurn() {
     const currentToken = ++this.turnToken;
     this._setThinking(true);
