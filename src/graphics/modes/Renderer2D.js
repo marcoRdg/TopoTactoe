@@ -1,12 +1,11 @@
 import { THEME } from '../utils/Theme.js';
 import { TopologyRules } from '../../core/TopologyRules.js';
-
-const GEODESIC_COLORS = {
-  horizontal: '#38bdf8', // Ciano
-  vertical: '#f43f5e',   // Coral
-  diagMain: '#f59e0b',   // Âmbar
-  diagAnti: '#a855f7',   // Violeta
-};
+import { GEODESIC_COLORS } from '../utils/BoardTexture.js';
+import {
+  getTilingBounds,
+  getCopyTransforms,
+  mapCellWithReflection,
+} from '../utils/coords2D.js';
 
 export class Renderer2D {
   constructor(board, containerId, topology = 'torus') {
@@ -46,24 +45,15 @@ export class Renderer2D {
     this.draw();
   }
 
-  _getTilingBounds() {
-    switch (this.topology) {
-      case 'plane':
-        return { startX: 0, endX: 0, startY: 0, endY: 0 };
-      case 'cylinder':
-        return { startX: -1, endX: 1, startY: 0, endY: 0 };
-      case 'mobius':
-        return { startX: 0, endX: 0, startY: -1, endY: 1 };
-      default:
-        return { startX: -1, endX: 1, startY: -1, endY: 1 };
-    }
-  }
-
+  /**
+   * Renderiza o domínio fundamental central e as cópias vizinhas do ladrilhamento,
+   * aplicando opacidade e reflexões topológicas definidas em `coords2D.js`.
+   */
   draw() {
     this.canvas.style.backgroundColor = THEME.boardBg;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
-    const { startX, endX, startY, endY } = this._getTilingBounds();
+    const { startX, endX, startY, endY } = getTilingBounds(this.topology);
     const incidentGeodesics = this.xrayEnabled
       ? TopologyRules.getXRayGeodesics(this.board, this.hoveredCell, this.topology)
       : [];
@@ -76,14 +66,7 @@ export class Renderer2D {
 
         const offsetX = (dx + 1) * this.boardPixelSize;
         const offsetY = (dy + 1) * this.boardPixelSize;
-
-        const invertX =
-          (this.topology === 'klein' ||
-            this.topology === 'mobius' ||
-            this.topology === 'rp2') &&
-          dy !== 0;
-
-        const invertY = this.topology === 'rp2' && dx !== 0;
+        const { invertX, invertY } = getCopyTransforms(this.topology, dx, dy);
 
         this.drawSingleBoard(
           offsetX,
@@ -100,6 +83,10 @@ export class Renderer2D {
     this.ctx.globalAlpha = 1.0;
   }
 
+  /**
+   * Desenha uma única cópia do tabuleiro na posição (offsetX, offsetY):
+   * hover, geodésicas do Raio-X, grade, borda, peças e linha vencedora.
+   */
   drawSingleBoard(offsetX, offsetY, invertX, invertY, isCenter, baseAlpha, incidentGeodesics) {
     const n = this.board.size;
     const cellSize = this.boardPixelSize / n;
@@ -109,8 +96,13 @@ export class Renderer2D {
       this.hoveredCell &&
       (this.xrayEnabled || this.board.grid[this.hoveredCell.row][this.hoveredCell.col] === 0)
     ) {
-      const visualCol = invertX ? n - 1 - this.hoveredCell.col : this.hoveredCell.col;
-      const visualRow = invertY ? n - 1 - this.hoveredCell.row : this.hoveredCell.row;
+      const { col: visualCol, row: visualRow } = mapCellWithReflection(
+        this.hoveredCell.col,
+        this.hoveredCell.row,
+        n,
+        invertX,
+        invertY
+      );
 
       this.ctx.fillStyle = THEME.hoverColor;
       this.ctx.fillRect(
@@ -136,8 +128,13 @@ export class Renderer2D {
         this.ctx.strokeStyle = GEODESIC_COLORS[geo.kind] || '#38bdf8';
 
         for (const step of geo.steps) {
-          const visualCol = invertX ? n - 1 - step.col : step.col;
-          const visualRow = invertY ? n - 1 - step.row : step.row;
+          const { col: visualCol, row: visualRow } = mapCellWithReflection(
+            step.col,
+            step.row,
+            n,
+            invertX,
+            invertY
+          );
 
           const cx = offsetX + visualCol * cellSize + cellSize / 2;
           const cy = offsetY + visualRow * cellSize + cellSize / 2;
@@ -185,8 +182,13 @@ export class Renderer2D {
           const pConfig = cellValue === 1 ? THEME.player1 : THEME.player2;
           this.ctx.fillStyle = pConfig.color;
 
-          const visualCol = invertX ? n - 1 - col : col;
-          const visualRow = invertY ? n - 1 - row : row;
+          const { col: visualCol, row: visualRow } = mapCellWithReflection(
+            col,
+            row,
+            n,
+            invertX,
+            invertY
+          );
 
           const centerX = offsetX + visualCol * cellSize + cellSize / 2;
           const centerY = offsetY + visualRow * cellSize + cellSize / 2;
@@ -203,8 +205,13 @@ export class Renderer2D {
       this.ctx.lineCap = 'round';
 
       this.board.winningPath.forEach((step) => {
-        const visualCol = invertX ? n - 1 - step.col : step.col;
-        const visualRow = invertY ? n - 1 - step.row : step.row;
+        const { col: visualCol, row: visualRow } = mapCellWithReflection(
+          step.col,
+          step.row,
+          n,
+          invertX,
+          invertY
+        );
 
         const cx = offsetX + visualCol * cellSize + cellSize / 2;
         const cy = offsetY + visualRow * cellSize + cellSize / 2;
