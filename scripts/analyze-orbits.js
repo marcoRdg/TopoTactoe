@@ -1,68 +1,84 @@
 /**
- * Script utilitário (Node) para analisar o grupo de automorfismos |Aut(H)|
- * e as órbitas de simetria do hipergrafo de vitórias nas 6 superfícies topológicas.
+ * Script utilitário (Node) para analisar o grupo de automorfismos |Aut(H)|,
+ * as órbitas de simetria e validar a redução por estabilizador herdado nas 6 superfícies.
  */
 import { AIPlayer } from '../src/core/AIPlayer.js';
+import {
+  getAutomorphisms,
+  computeVertexOrbits,
+  computeStabilizer,
+  filterStabilizerByMove,
+} from '../src/core/SymmetryGroup.js';
 
-// Busca por backtracking todas as permutações de células que preservam
-// graus e mapeiam cada hiperaresta em outra hiperaresta válida, depois agrupa órbitas.
+const WIN_SCORE = 1_000_000;
+
 function analyzeAutomorphismsAndOrbits(topology, size = 3) {
-  const ai = new AIPlayer({ topology, size });
+  const ai = new AIPlayer({
+    topology,
+    size,
+    aiPlayerId: 1,
+    humanPlayerId: 2,
+    difficulty: 'hard',
+  });
   const nCells = size * size;
+  const automorphisms = getAutomorphisms(size, topology, ai.hyperedges, ai.cellDegrees);
+  const orbits = computeVertexOrbits(nCells, automorphisms);
 
-  const edgeSet = new Set(
-    ai.hyperedges.map((e) => [...e].sort((a, b) => a - b).join(','))
-  );
+  const emptyBoard = new Int8Array(nCells);
+  const emptyIndices = Array.from({ length: nCells }, (_, i) => i);
+  const rootStab = computeStabilizer(emptyBoard, automorphisms);
+  const rootCandidates = ai._getRootCandidates(emptyBoard, emptyIndices, rootStab);
 
-  const validTargets = Array.from({ length: nCells }, (_, v) =>
-    Array.from({ length: nCells }, (_, u) => u)
-      .filter((u) => ai.cellDegrees[u] === ai.cellDegrees[v])
-  );
+  // Avalia o desfecho exato na raiz (incluindo superfícies com 1 órbita, sem o atalho O(1))
+  let bestScore = -Infinity;
+  ai.transpositionTable.clear();
+  ai.lastSearchStats.nodesVisited = 0;
+  ai.lastSearchStats.alphaBetaCutoffs = 0;
+  ai.lastSearchStats.ttHits = 0;
+  ai.lastSearchStats.symmetryPrunedMoves = 0;
 
-  const automorphisms = [];
-  const perm = new Array(nCells).fill(-1);
-  const used = new Array(nCells).fill(false);
-
-  function search(v) {
-    if (v === nCells) {
-      for (const edge of ai.hyperedges) {
-        const mapped = edge.map((x) => perm[x]).sort((a, b) => a - b).join(',');
-        if (!edgeSet.has(mapped)) return;
-      }
-      automorphisms.push([...perm]);
-      return;
-    }
-
-    for (const u of validTargets[v]) {
-      if (!used[u]) {
-        used[u] = true;
-        perm[v] = u;
-        search(v + 1);
-        used[u] = false;
-      }
-    }
+  let alpha = -Infinity;
+  for (const idx of rootCandidates) {
+    emptyBoard[idx] = 1;
+    const score = ai._minimax(
+      emptyBoard,
+      1,
+      size <= 3 ? 9 : 5,
+      alpha,
+      Infinity,
+      false,
+      nCells - 1,
+      ai.zobristTable[idx][0],
+      filterStabilizerByMove(rootStab, idx)
+    );
+    emptyBoard[idx] = 0;
+    if (score > bestScore) bestScore = score;
+    if (bestScore > alpha) alpha = bestScore;
   }
 
-  search(0);
+  const plies =
+    bestScore > 0 ? WIN_SCORE - bestScore : bestScore < 0 ? WIN_SCORE + bestScore : nCells;
+  const outcome =
+    bestScore > 0
+      ? `Vitória J1 (${plies} jogadas)`
+      : bestScore < 0
+        ? `Vitória J2 (${plies} jogadas)`
+        : `Empate (${nCells} jogadas)`;
 
-  const visited = new Array(nCells).fill(false);
-  const orbits = [];
-  for (let v = 0; v < nCells; v++) {
-    if (!visited[v]) {
-      const orbit = new Set();
-      for (const phi of automorphisms) {
-        orbit.add(phi[v]);
-        visited[phi[v]] = true;
-      }
-      orbits.push([...orbit].sort((a, b) => a - b));
-    }
-  }
-
-  console.log(`\n=== ${topology.toUpperCase()} ===`);
+  console.log(`\n=== ${topology.toUpperCase()} (N=${size}) ===`);
   console.log(`Hiperarestas (|E|): ${ai.hyperedges.length}`);
-  console.log(`Graus 3x3:`, [0, 3, 6].map((r) => Array.from(ai.cellDegrees.slice(r, r + 3))));
-  console.log(`Ordem do Grupo |Aut(H)|: ${automorphisms.length}`);
+  console.log(
+    `Graus ${size}x${size}:`,
+    Array.from({ length: size }, (_, r) =>
+      Array.from(ai.cellDegrees.slice(r * size, (r + 1) * size))
+    )
+  );
+  console.log(`Ordem do Grupo |G_S|: ${automorphisms.length}`);
   console.log(`Órbitas (${orbits.length}):`, orbits);
+  console.log(`Candidatos na raiz (${rootCandidates.length}):`, rootCandidates);
+  console.log(
+    `Desfecho ótimo: ${outcome} | Nós=${ai.lastSearchStats.nodesVisited}, Cortes α-β=${ai.lastSearchStats.alphaBetaCutoffs}, TT hits=${ai.lastSearchStats.ttHits}, Podas estabilizador=${ai.lastSearchStats.symmetryPrunedMoves}`
+  );
 }
 
 for (const topo of ['plane', 'cylinder', 'mobius', 'torus', 'klein', 'rp2']) {
